@@ -43,12 +43,13 @@
    Struktur data:  users/{uid}/workouts/{id}   dan   users/{uid}/metrics/{id}
    ===================================================================== */
 const firebaseConfig = {
-  apiKey: "AIzaSyYourActualApiKeyHere",
-  authDomain: "project-id.firebaseapp.com",
-  projectId: "project-id",
-  storageBucket: "project-id.appspot.com",
-  messagingSenderId: "123456789",
-  appId: "1:123456789:web:abcdef"
+  apiKey: "AIzaSyCx2USP3rTCumKS84TYFmUuhK-dXvxuqIc",
+  authDomain: "personal-blog-1263b.firebaseapp.com",
+  projectId: "personal-blog-1263b",
+  storageBucket: "personal-blog-1263b.appspot.com",
+  messagingSenderId: "552297105695",
+  appId: "1:552297105695:web:e7733b857abe4d3e7e882a",
+  measurementId: "G-H8EH3HZY84"
 };
 
 const FIREBASE_VERSION = '10.14.1';
