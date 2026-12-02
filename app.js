@@ -12,7 +12,9 @@
    7. Workout Logger
    8. Rest Timer
    9. Navigasi, event binding, dan boot
+   10. Menu Belajar (perpustakaan gerakan, video, tips)
    ===================================================================== */
+import { EXERCISES, GENERAL_TIPS } from './exercises.js';
 
 /* =====================================================================
    1. KONFIGURASI FIREBASE
@@ -90,6 +92,8 @@ const NAV = [
   { id: 'history',   icon: 'history',          label: 'Riwayat' },
   { id: 'body',      icon: 'scale',            label: 'Tubuh' },
 ];
+NAV.splice(3, 0, { id: 'learn', icon: 'graduation-cap', label: 'Belajar' }); // menu tutorial & tips
+NAV[0].short = 'Home'; // label pendek untuk navigasi bawah (mobile)
 const VIEW_IDS = NAV.map((n) => n.id);
 
 /* =====================================================================
@@ -908,6 +912,7 @@ function renderExercises() {
     <div class="card list-item p-4" data-ex="${i}">
       <div class="mb-3 flex items-center gap-2">
         <input list="exercise-datalist" data-field="name" class="input font-semibold" placeholder="Nama gerakan (mis. Bench Press)" value="${esc(ex.name)}" autocomplete="off" />
+        <button type="button" class="icon-btn shrink-0" data-action="open-tutorial" aria-label="Lihat tutorial gerakan"><i data-lucide="circle-play" class="h-4 w-4"></i></button>
         <button type="button" class="icon-btn danger shrink-0" data-action="remove-ex" aria-label="Hapus gerakan"><i data-lucide="trash-2" class="h-4 w-4"></i></button>
       </div>
       <div class="mb-1 grid grid-cols-[1.75rem_1fr_1fr_2.75rem_1.75rem] gap-2 px-0.5 text-center text-[10px] font-semibold uppercase tracking-wider text-slate-500">
@@ -1090,9 +1095,201 @@ function finishTimer() {
 /* =====================================================================
    9. NAVIGASI, EVENT, BOOT
    ===================================================================== */
+/* =====================================================================
+   10. MENU BELAJAR – perpustakaan gerakan, video tutorial, tips
+   Data gerakan ada di exercises.js. Video: poster dulu, iframe YouTube
+   (youtube-nocookie) baru dimuat saat diputar. Pengguna bisa menempelkan
+   link YouTube sendiri per gerakan (tersimpan di perangkat ini).
+   ===================================================================== */
+const learnState = { cat: 'all', q: '' };
+const CUSTOM_VIDEOS_KEY = 'wpt_custom_videos';
+
+function readCustomVideos() { try { return JSON.parse(localStorage.getItem(CUSTOM_VIDEOS_KEY) || '{}'); } catch { return {}; } }
+function writeCustomVideo(exId, videoId) {
+  const m = readCustomVideos();
+  if (videoId) m[exId] = videoId; else delete m[exId];
+  try { localStorage.setItem(CUSTOM_VIDEOS_KEY, JSON.stringify(m)); } catch { /* abaikan */ }
+}
+const videoFor = (e) => readCustomVideos()[e.id] || e.videoId || null;
+const youtubeSearchUrl = (e) => `https://www.youtube.com/results?search_query=${encodeURIComponent(e.name + ' proper form tutorial')}`;
+
+/** Ambil ID video (11 karakter) dari berbagai bentuk link YouTube */
+function parseYouTubeId(input) {
+  const s = String(input || '').trim();
+  const ID = /^[\w-]{11}$/;
+  if (ID.test(s)) return s;
+  try {
+    const u = new URL(s);
+    const host = u.hostname.replace(/^www\.|^m\./, '');
+    if (host === 'youtu.be') { const id = u.pathname.slice(1).split('/')[0]; return ID.test(id) ? id : null; }
+    if (host.endsWith('youtube.com') || host.endsWith('youtube-nocookie.com')) {
+      const v = u.searchParams.get('v'); if (v && ID.test(v)) return v;
+      const m = u.pathname.match(/\/(?:embed|shorts|live)\/([\w-]{11})/); if (m) return m[1];
+    }
+  } catch { /* bukan URL */ }
+  return null;
+}
+
+function renderLearn() {
+  $('#learn-general').innerHTML = GENERAL_TIPS.map((t) => `<li class="flex gap-2"><i data-lucide="check" class="mt-0.5 h-4 w-4 shrink-0 text-emerald-400"></i><span>${esc(t)}</span></li>`).join('');
+  $('#learn-cats').innerHTML = ['all', ...Object.keys(CATEGORIES)].map((c) => `<button class="chip" data-cat="${c}" data-active="${learnState.cat === c}">${c === 'all' ? 'Semua' : c}</button>`).join('');
+  const q = normName(learnState.q);
+  const list = EXERCISES.filter((e) =>
+    (learnState.cat === 'all' || e.category === learnState.cat) &&
+    (!q || normName(e.name).includes(q) || e.muscles.some((m) => normName(m).includes(q))));
+  $('#learn-count').textContent = `${list.length} gerakan`;
+  $('#learn-grid').innerHTML = list.length ? list.map((e, i) => `
+    <button type="button" data-learn="${e.id}" class="card list-item w-full p-4 text-left transition hover:border-emerald-500/40 active:scale-[0.98]" style="animation-delay:${Math.min(i, 12) * 30}ms">
+      <div class="flex items-center justify-between gap-2">${catBadge(e.category)}<span class="text-xs text-slate-500">${esc(e.level)}</span></div>
+      <p class="mt-3 font-display text-2xl font-semibold uppercase tracking-wide">${esc(e.name)}</p>
+      <p class="mt-0.5 text-xs text-slate-500">${esc(e.muscles.join(' · '))}</p>
+      <p class="mt-3 flex items-center gap-1.5 text-xs ${videoFor(e) ? 'text-emerald-400' : 'text-slate-500'}">
+        <i data-lucide="${videoFor(e) ? 'circle-play' : 'book-open'}" class="h-3.5 w-3.5"></i>${videoFor(e) ? 'Video tersedia' : 'Langkah, tips & kesalahan umum'}
+      </p>
+    </button>`).join('') : emptyState('search-x', 'Gerakan tidak ditemukan', 'Coba kata kunci lain atau pilih kategori berbeda.', '', '');
+  refreshIcons();
+}
+
+function learnDetailHTML(e) {
+  const vid = videoFor(e);
+  const hasCustom = !!readCustomVideos()[e.id];
+  const rec = computeRecords(state.workouts).get(normName(e.name));
+  const video = vid
+    ? `<div class="video-box"><button type="button" class="video-poster" data-action="play-video" data-vid="${esc(vid)}" style="background-image:url('https://i.ytimg.com/vi/${esc(vid)}/hqdefault.jpg')" aria-label="Putar video tutorial"><span class="video-play"><i data-lucide="play" class="h-7 w-7"></i></span></button></div>`
+    : `<div class="video-box flex flex-col items-center justify-center gap-2 p-4 text-center"><i data-lucide="video-off" class="h-8 w-8 text-slate-600"></i><p class="text-sm text-slate-400">Belum ada video tersemat untuk gerakan ini.</p></div>`;
+  const list = (items, icon, cls) => items.map((t) => `<li class="flex gap-2.5"><i data-lucide="${icon}" class="mt-0.5 h-4 w-4 shrink-0 ${cls}"></i><span class="text-sm leading-relaxed text-slate-300">${esc(t)}</span></li>`).join('');
+  return `
+    <div class="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-slate-800 bg-[#0b1220]/95 p-4 backdrop-blur">
+      <div class="min-w-0">
+        <div class="flex flex-wrap items-center gap-2">${catBadge(e.category)}<span class="text-xs text-slate-500">${esc(e.level)} · ${esc(e.equipment)}</span></div>
+        <h2 class="mt-2 font-display text-3xl font-bold uppercase tracking-wide">${esc(e.name)}</h2>
+      </div>
+      <button class="icon-btn shrink-0" data-action="close-sheet" aria-label="Tutup"><i data-lucide="x" class="h-5 w-5"></i></button>
+    </div>
+    <div class="space-y-6 p-4">
+      <div class="flex flex-wrap gap-1.5">${e.muscles.map((m) => `<span class="rounded-full border border-slate-700 bg-slate-800/50 px-2.5 py-1 text-xs text-slate-300">${esc(m)}</span>`).join('')}</div>
+
+      <div>
+        ${video}
+        <div class="mt-3 flex flex-wrap gap-2">
+          <a href="${youtubeSearchUrl(e)}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost !px-3 !py-2 text-xs"><i data-lucide="youtube" class="h-3.5 w-3.5"></i>Cari tutorial di YouTube</a>
+          ${e.guide ? `<a href="${esc(e.guide.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost !px-3 !py-2 text-xs"><i data-lucide="book-open" class="h-3.5 w-3.5"></i>${esc(e.guide.title)}</a>` : ''}
+        </div>
+        <form id="learn-video-form" class="mt-3 flex gap-2" data-id="${e.id}" novalidate>
+          <input id="learn-video-input" type="text" class="input !py-2 text-sm" placeholder="Tempel link YouTube untuk dipasang di sini" autocomplete="off" />
+          <button type="submit" class="btn btn-ghost shrink-0 !py-2 text-xs">Pasang</button>
+        </form>
+        <p class="mt-1.5 text-xs text-slate-500">Video pilihan Anda tersimpan di perangkat ini.${hasCustom ? ' <button type="button" data-action="remove-video" class="text-rose-400 hover:underline">Hapus video kustom</button>' : ''}</p>
+      </div>
+
+      <div>
+        <h3 class="mb-3 font-display text-xl font-semibold uppercase tracking-wide">Cara melakukan</h3>
+        <ol class="space-y-3">${e.steps.map((s, i) => `<li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-xs font-bold text-emerald-400">${i + 1}</span><p class="text-sm leading-relaxed text-slate-300">${esc(s)}</p></li>`).join('')}</ol>
+      </div>
+
+      <div>
+        <h3 class="mb-3 flex items-center gap-2 font-display text-xl font-semibold uppercase tracking-wide"><i data-lucide="lightbulb" class="h-4 w-4 text-amber-400"></i>Tips</h3>
+        <ul class="space-y-2">${list(e.tips, 'check', 'text-emerald-400')}</ul>
+      </div>
+
+      <div>
+        <h3 class="mb-3 flex items-center gap-2 font-display text-xl font-semibold uppercase tracking-wide"><i data-lucide="circle-x" class="h-4 w-4 text-rose-400"></i>Kesalahan umum</h3>
+        <ul class="space-y-2">${list(e.mistakes, 'x', 'text-rose-400')}</ul>
+      </div>
+
+      ${rec ? `<div class="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200"><i data-lucide="trophy" class="mr-1.5 inline h-4 w-4"></i>Rekor Anda: <b>${fmtNum(rec.maxWeight)} kg</b> × ${rec.maxReps} reps · estimasi 1RM ${fmtNum(rec.e1rm)} kg</div>` : ''}
+      <p class="text-xs text-slate-500">Informasi ini bersifat umum. Jika terasa nyeri tajam atau Anda baru pertama kali mencoba beban berat, minta arahan pelatih.</p>
+      <button class="btn btn-primary w-full" data-action="log-exercise" data-id="${e.id}"><i data-lucide="plus" class="h-4 w-4"></i>Catat gerakan ini</button>
+    </div>`;
+}
+
+function renderLearnDetail() {
+  const e = EXERCISES.find((x) => x.id === state.learnOpen); if (!e) return;
+  const panel = $('#learn-sheet-panel'); const top = panel.scrollTop;
+  $('#learn-sheet-body').innerHTML = learnDetailHTML(e);
+  panel.scrollTop = top;
+  refreshIcons();
+}
+function openLearn(id) {
+  if (!EXERCISES.some((x) => x.id === id)) return;
+  state.learnOpen = id;
+  renderLearnDetail();
+  $('#learn-sheet-panel').scrollTop = 0;
+  const sheet = $('#learn-sheet'); sheet.classList.add('open'); sheet.setAttribute('aria-hidden', 'false');
+  document.body.style.overflow = 'hidden';
+}
+function closeLearn() {
+  state.learnOpen = null;
+  const sheet = $('#learn-sheet'); sheet.classList.remove('open'); sheet.setAttribute('aria-hidden', 'true');
+  document.body.style.overflow = '';
+  setTimeout(() => { if (!state.learnOpen) $('#learn-sheet-body').innerHTML = ''; }, 350); // hentikan video setelah animasi tutup
+}
+
+/** Tambahkan gerakan dari perpustakaan ke sesi Logger yang sedang dibuat */
+function addExerciseToLogger(e) {
+  const d = state.draft; if (!d) return;
+  const first = d.exercises[0];
+  const blank = d.exercises.length === 1 && !first.name.trim() && first.sets.every((s) => !s.reps && !s.weight && !s.done);
+  let target = first;
+  if (blank) d.category = e.category;
+  else { target = newExercise(); d.exercises.push(target); }
+  target.name = e.name;
+  const prev = lastPerformance(e.name);
+  if (prev) target.sets.forEach((s) => { s.reps = prev.reps; s.weight = prev.weight; });
+  saveDraft(); renderLogger(); closeLearn();
+  location.hash = '#log';
+  toast(`“${e.name}” ditambahkan ke sesi.`, 'success', 2200);
+}
+
+/** Dari tombol di Logger: buka tutorial gerakan yang cocok, atau tampilkan pencarian di menu Belajar */
+function openTutorialForName(name) {
+  const key = normName(name);
+  const match = key && EXERCISES.find((e) => normName(e.name) === key)
+    || (key.length >= 4 && EXERCISES.find((e) => key.includes(normName(e.name)) || normName(e.name).includes(key)));
+  if (match) { location.hash = '#learn'; openLearn(match.id); return; }
+  learnState.cat = 'all'; learnState.q = name.trim();
+  $('#learn-search').value = learnState.q;
+  renderLearn();
+  location.hash = '#learn';
+  if (key) toast(`Belum ada tutorial khusus “${name.trim()}”. Menampilkan hasil pencarian.`, 'info', 3200);
+}
+
+function bindLearn() {
+  $('#learn-cats').addEventListener('click', (e) => { const b = e.target.closest('[data-cat]'); if (b) { learnState.cat = b.dataset.cat; renderLearn(); } });
+  $('#learn-search').addEventListener('input', (e) => { learnState.q = e.target.value; renderLearn(); });
+  $('#learn-grid').addEventListener('click', (e) => { const b = e.target.closest('[data-learn]'); if (b) openLearn(b.dataset.learn); });
+
+  const sheet = $('#learn-sheet');
+  sheet.addEventListener('click', (e) => {
+    if (e.target === sheet) return closeLearn();
+    const b = e.target.closest('[data-action]'); if (!b) return;
+    switch (b.dataset.action) {
+      case 'close-sheet': closeLearn(); break;
+      case 'play-video': {
+        const box = b.closest('.video-box');
+        box.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(b.dataset.vid)}?autoplay=1&rel=0&playsinline=1" title="Video tutorial" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+        break;
+      }
+      case 'remove-video': writeCustomVideo(state.learnOpen, null); renderLearnDetail(); renderLearn(); toast('Video kustom dihapus.', 'delete', 2200); break;
+      case 'log-exercise': { const ex = EXERCISES.find((x) => x.id === b.dataset.id); if (ex) addExerciseToLogger(ex); break; }
+    }
+  });
+  sheet.addEventListener('submit', (e) => {
+    if (e.target.id !== 'learn-video-form') return;
+    e.preventDefault();
+    const id = parseYouTubeId($('#learn-video-input').value);
+    if (!id) return toast('Link YouTube tidak valid. Contoh: https://www.youtube.com/watch?v=…', 'warning', 3500);
+    writeCustomVideo(e.target.dataset.id, id);
+    renderLearnDetail(); renderLearn();
+    toast('Video dipasang. Tekan tombol putar untuk menonton.', 'success', 2600);
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.learnOpen) closeLearn(); });
+  renderLearn();
+}
+
 function buildNav() {
   $('#nav-desktop').innerHTML = NAV.map((n) => `<a href="#${n.id}" data-nav="${n.id}" class="nav-link-d"><i data-lucide="${n.icon}" class="h-5 w-5"></i><span>${n.label}</span></a>`).join('');
-  $('#nav-mobile').innerHTML = NAV.map((n) => `<a href="#${n.id}" data-nav="${n.id}" class="nav-link-m flex flex-col items-center gap-0.5 py-2.5 text-[10px] font-medium text-slate-500 transition active:scale-90"><i data-lucide="${n.icon}" class="h-5 w-5"></i>${n.label}</a>`).join('');
+  $('#nav-mobile').innerHTML = NAV.map((n) => `<a href="#${n.id}" data-nav="${n.id}" class="nav-link-m flex flex-col items-center gap-0.5 py-2.5 text-[10px] font-medium text-slate-500 transition active:scale-90"><i data-lucide="${n.icon}" class="h-5 w-5"></i>${n.short || n.label}</a>`).join('');
 }
 
 function showView(id) {
@@ -1194,6 +1391,8 @@ function bindUI() {
         saveDraft(); renderExercises(); break;
       case 'mark-all':
         { const all = ex.sets.every((s) => s.done); ex.sets.forEach((s) => (s.done = !all)); saveDraft(); renderExercises(); break; }
+      case 'open-tutorial':
+        openTutorialForName(ex.name); break;
       case 'remove-ex':
         if (state.draft.exercises.length > 1) state.draft.exercises.splice(exIdx, 1); else state.draft.exercises[0] = newExercise();
         saveDraft(); renderExercises(); break;
@@ -1224,6 +1423,9 @@ function bindUI() {
   $('#body-date').value = todayStr();
   $('#body-form').addEventListener('submit', saveMetric);
   $('#body-list').addEventListener('click', (e) => { const b = e.target.closest('[data-action="delete-metric"]'); if (b) deleteMetric(b.dataset.id); });
+
+  // Menu Belajar
+  bindLearn();
 
   // Status koneksi
   window.addEventListener('offline', () => toast('Anda offline. Perubahan akan disinkronkan saat kembali online.', 'warning', 4500));

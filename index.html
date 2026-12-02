@@ -309,6 +309,32 @@
           </div>
         </section>
 
+        <!-- ===== VIEW: BELAJAR (tutorial & tips gerakan) ===== -->
+        <section id="view-learn" class="view hidden space-y-5">
+          <div>
+            <p id="learn-count" class="text-sm text-slate-400"></p>
+            <h1 class="font-display text-4xl font-bold uppercase tracking-wide">Belajar Gerakan</h1>
+          </div>
+
+          <details class="card p-4">
+            <summary class="flex items-center justify-between gap-3">
+              <span class="flex items-center gap-2 font-semibold"><i data-lucide="lightbulb" class="h-4 w-4 text-amber-400"></i>Tips umum latihan</span>
+              <i data-lucide="chevron-down" class="chev h-4 w-4 text-slate-500"></i>
+            </summary>
+            <ul id="learn-general" class="mt-3 space-y-2 text-sm text-slate-300"></ul>
+          </details>
+
+          <div class="card space-y-3 p-4">
+            <div id="learn-cats" class="flex flex-wrap gap-2"></div>
+            <div class="relative">
+              <i data-lucide="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"></i>
+              <input id="learn-search" type="search" class="input !pl-9" placeholder="Cari gerakan atau otot (mis. squat, dada)…" />
+            </div>
+          </div>
+
+          <div id="learn-grid" class="grid gap-3 sm:grid-cols-2"></div>
+        </section>
+
         <!-- ===== VIEW: PERSONAL RECORD ===== -->
         <section id="view-records" class="view hidden space-y-5">
           <div>
@@ -372,13 +398,20 @@
     </div>
 
     <!-- Navigasi bawah (mobile) -->
-    <nav id="nav-mobile" class="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-slate-800 bg-slate-950/95 pb-safe backdrop-blur md:hidden"></nav>
+    <nav id="nav-mobile" class="fixed inset-x-0 bottom-0 z-40 grid grid-cols-7 border-t border-slate-800 bg-slate-950/95 pb-safe backdrop-blur md:hidden"></nav>
 
     <!-- Pill timer mengambang -->
     <button id="timer-pill" class="fixed bottom-20 right-4 z-40 hidden items-center gap-2 rounded-full border border-emerald-500/40 bg-slate-900/95 px-4 py-2.5 text-emerald-300 shadow-lg shadow-black/50 backdrop-blur transition active:scale-95 md:bottom-6" aria-label="Buka Rest Timer">
       <i data-lucide="timer" class="h-4 w-4"></i>
       <span id="timer-pill-time" class="font-display text-xl font-semibold tabular-nums">0:00</span>
     </button>
+  </div>
+
+  <!-- ============ SHEET DETAIL GERAKAN (Belajar) ============ -->
+  <div id="learn-sheet" class="sheet-backdrop" aria-hidden="true">
+    <div id="learn-sheet-panel" class="sheet-panel" role="dialog" aria-modal="true" aria-label="Detail gerakan">
+      <div id="learn-sheet-body"></div>
+    </div>
   </div>
 
   <!-- ============ MODAL KONFIRMASI ============ -->

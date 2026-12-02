@@ -205,6 +205,43 @@ details > summary::-webkit-details-marker { display: none; }
 details[open] .chev { transform: rotate(180deg); }
 .chev { transition: transform 0.25s ease; }
 
+/* ---------- Sheet detail gerakan (menu Belajar) ---------- */
+.sheet-backdrop {
+  position: fixed; inset: 0; z-index: 96; display: flex; align-items: flex-end; justify-content: center;
+  background: rgba(0, 0, 0, 0.72); opacity: 0; pointer-events: none; transition: opacity 0.25s ease;
+}
+.sheet-backdrop.open { opacity: 1; pointer-events: auto; }
+.sheet-panel {
+  width: 100%; max-width: 42rem; max-height: 92vh; overflow-y: auto; overscroll-behavior: contain;
+  background: #0b1220; border: 1px solid var(--line); border-radius: 1.5rem 1.5rem 0 0;
+  transform: translateY(40px); transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.sheet-backdrop.open .sheet-panel { transform: translateY(0); }
+@media (min-width: 768px) {
+  .sheet-backdrop { align-items: center; padding: 1rem; }
+  .sheet-panel { border-radius: 1.5rem; max-height: 90vh; }
+}
+
+/* Kotak video: poster dulu, iframe dimuat saat diklik (hemat data) */
+.video-box {
+  position: relative; aspect-ratio: 16 / 9; width: 100%; overflow: hidden; border-radius: 0.9rem;
+  background: #0f172a; border: 1px solid var(--line);
+}
+.video-box iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.video-poster {
+  position: absolute; inset: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
+  background-size: cover; background-position: center; background-color: #0f172a; cursor: pointer;
+}
+.video-poster::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgba(2, 6, 23, 0.65), rgba(2, 6, 23, 0.15)); }
+.video-play {
+  position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; width: 4rem; height: 4rem;
+  border-radius: 50%; background: var(--emerald); color: #022c22; box-shadow: 0 10px 30px -8px rgba(16, 185, 129, 0.8);
+  transition: transform 0.2s ease;
+}
+.video-poster:hover .video-play { transform: scale(1.08); }
+.video-poster:active .video-play { transform: scale(0.94); }
+
 /* ---------- Keyframes ---------- */
 @keyframes fadeUp { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes pop { 0% { transform: scale(0.7); } 60% { transform: scale(1.18); } 100% { transform: scale(1); } }
